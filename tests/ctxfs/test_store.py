@@ -386,6 +386,8 @@ def test_search_excerpts_default_on_and_can_be_disabled(tmp_path):
     assert "retry backoff" in excerpted.items[0].excerpt
     assert len(excerpted.items[0].excerpt.encode("utf-8")) <= 80
     assert excerpted.items[0].excerpt_truncated is True
+    assert excerpted.items[0].excerpt_start_line == 1
+    assert excerpted.items[0].excerpt_end_line == 1
     assert excerpted.items[1].excerpt is None
     with pytest.raises(ValueError, match="both be zero or positive"):
         store.search("user-1", "retry", excerpt_bytes=80, excerpt_limit=0)
@@ -397,6 +399,14 @@ def test_search_excerpts_default_on_and_can_be_disabled(tmp_path):
     )
     assert "decisive qualifier" in prioritized
     assert not prioritized.startswith("common")
+
+    multiline = "header\n" + "x" * 200 + "\ndecisive qualifier\nfooter"
+    _, truncated, start_line, end_line = store_module._bounded_search_excerpt_with_lines(
+        multiline, ["decisive"], 60
+    )
+    assert truncated is True
+    assert start_line == 2
+    assert end_line >= 3
 
 
 def test_search_telemetry_is_bounded_and_content_free(tmp_path, caplog):

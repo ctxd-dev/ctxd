@@ -1793,6 +1793,8 @@ class CtxfsStore:
         for position, row in enumerate(page_rows):
             excerpt = None
             excerpt_truncated = None
+            excerpt_start_line = None
+            excerpt_end_line = None
             if excerpt_bytes and position < excerpt_limit:
                 try:
                     text = self._tree_path(user_id, row["path"]).read_text()
@@ -1800,7 +1802,12 @@ class CtxfsStore:
                     pass
                 else:
                     if _sha256(text.encode("utf-8")) == row["content_hash"]:
-                        excerpt, excerpt_truncated = _bounded_search_excerpt(
+                        (
+                            excerpt,
+                            excerpt_truncated,
+                            excerpt_start_line,
+                            excerpt_end_line,
+                        ) = _bounded_search_excerpt_with_lines(
                             text, selected_terms, excerpt_bytes
                         )
             items.append(
@@ -1811,6 +1818,8 @@ class CtxfsStore:
                     indexed_at=row["indexed_at"],
                     excerpt=excerpt,
                     excerpt_truncated=excerpt_truncated,
+                    excerpt_start_line=excerpt_start_line,
+                    excerpt_end_line=excerpt_end_line,
                 )
             )
         return SearchPage(
@@ -3353,9 +3362,18 @@ def _search_directory_prefixes(path: str) -> list[str]:
 def _bounded_search_excerpt(
     text: str, terms: list[str], max_bytes: int
 ) -> tuple[str, bool]:
+    excerpt, truncated, _, _ = _bounded_search_excerpt_with_lines(
+        text, terms, max_bytes
+    )
+    return excerpt, truncated
+
+
+def _bounded_search_excerpt_with_lines(
+    text: str, terms: list[str], max_bytes: int
+) -> tuple[str, bool, int, int]:
     raw = text.encode("utf-8")
     if len(raw) <= max_bytes:
-        return text, False
+        return text, False, 1, text.count("\n") + 1
     folded = raw.lower()
     center = next(
         (
@@ -3369,7 +3387,9 @@ def _bounded_search_excerpt(
     end = min(len(raw), start + max_bytes)
     start = max(0, end - max_bytes)
     excerpt = raw[start:end].decode("utf-8", errors="ignore")
-    return excerpt, True
+    start_line = raw[:start].count(b"\n") + 1
+    end_line = raw[:end].count(b"\n") + 1
+    return excerpt, True, start_line, end_line
 
 
 def _normalize_path(path: str) -> str:

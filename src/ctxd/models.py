@@ -104,11 +104,14 @@ class CtxfsGrepPage(BaseModel):
 
 
 class CtxfsGrepResult(BaseModel):
-    """Agent-facing grep result without transport pagination details."""
+    """Agent-facing grep result, including a resumable partial-result cursor."""
 
     items: list[CtxfsGrepMatch] = Field(default_factory=list)
     complete: bool = True
     stopped_by: str | None = None
+    next_cursor: str | None = None
+    continuation_required: bool | None = None
+    continuation_hint: str | None = None
 
 
 class CtxfsSearchHit(BaseModel):
@@ -120,6 +123,8 @@ class CtxfsSearchHit(BaseModel):
     indexed_at: float
     excerpt: str | None = None
     excerpt_truncated: bool | None = None
+    excerpt_start_line: int | None = Field(default=None, ge=1)
+    excerpt_end_line: int | None = Field(default=None, ge=1)
 
 
 class CtxfsSearchResult(BaseModel):

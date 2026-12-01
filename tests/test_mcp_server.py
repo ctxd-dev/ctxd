@@ -34,7 +34,7 @@ def test_local_mcp_lists_all_ctxfs_tools_without_connection_arguments() -> None:
         "minimum": 0.1,
         "maximum": 60.0,
     }
-    assert "cursor" not in grep["inputSchema"]["properties"]
+    assert grep["inputSchema"]["properties"]["cursor"] == {"type": "string"}
     description = " ".join(grep["description"].lower().split())
     steps = (
         "inspect tracked roots with the tree tool using prefix=local-files and depth=1",
@@ -50,7 +50,7 @@ def test_local_mcp_lists_all_ctxfs_tools_without_connection_arguments() -> None:
     assert "ripgrep" in description
     assert "handled automatically" in description
     assert "within one timeout budget" in description
-    assert "a timeout is not retried automatically" in description
+    assert "collected matches and next_cursor are returned" in description
     assert "narrow the prefix or pattern and retry" in description
 
 

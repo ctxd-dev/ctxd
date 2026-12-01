@@ -540,7 +540,13 @@ def _call_store(operation: Callable[..., T], *args: Any, **kwargs: Any) -> T:
     except (FileNotFoundError, KeyError) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        detail = str(exc)
+        if detail.startswith("invalid ctxfs path:"):
+            detail = (
+                "path or prefix must be a normalized relative ctxfs path without "
+                "a trailing slash"
+            )
+        raise HTTPException(status_code=400, detail=detail) from exc
 
 
 def _machine_credential_is_admissible(
@@ -621,6 +627,7 @@ def _execute_ctxfs_tool(
                 prefix=arguments.get("prefix", ""),
                 limit=arguments.get("limit"),
                 timeout_seconds=arguments.get("timeout_seconds", 2.0),
+                cursor=arguments.get("cursor"),
             )
         if name == "search":
             return _call_store(
@@ -637,7 +644,12 @@ def _execute_ctxfs_tool(
         raise ValueError(f"Unknown ctxfs tool: {name}")
 
     value = _with_store(root, execute)
-    return value.model_dump(mode="json", exclude_none=name == "search")
+    payload = value.model_dump(mode="json", exclude_none=name == "search")
+    if name == "grep":
+        for key in ("next_cursor", "continuation_required", "continuation_hint"):
+            if payload.get(key) is None:
+                payload.pop(key, None)
+    return payload
 
 
 def _execute_ctxfs_grep(
@@ -647,10 +659,10 @@ def _execute_ctxfs_grep(
     prefix: str,
     limit: int | None,
     timeout_seconds: float,
+    cursor: str | None = None,
 ) -> CtxfsGrepResult:
     """Hide raw HTTP pagination from the local MCP agent surface."""
     items = []
-    cursor: str | None = None
     budget = GrepTimeoutBudget.start(timeout_seconds)
     page_timeout = timeout_seconds
     for _ in range(_GREP_MAX_TRANSPORT_PAGES):
@@ -677,11 +689,31 @@ def _execute_ctxfs_grep(
                 stopped_by="limit",
             )
         if page.stopped_by == "timeout":
-            raise incomplete_grep_error("timeout")
+            return CtxfsGrepResult(
+                items=[item.model_dump(mode="json") for item in items],
+                complete=False,
+                stopped_by="timeout",
+                next_cursor=page.next_cursor,
+                continuation_required=page.next_cursor is not None,
+                continuation_hint=page.continuation_hint,
+            )
         if page.next_cursor is None:
             raise incomplete_grep_error(page.stopped_by)
         cursor = page.next_cursor
-        page_timeout = budget.remaining()
+        try:
+            page_timeout = budget.remaining()
+        except CtxdIncompleteSearchError:
+            return CtxfsGrepResult(
+                items=[item.model_dump(mode="json") for item in items],
+                complete=False,
+                stopped_by="timeout",
+                next_cursor=cursor,
+                continuation_required=True,
+                continuation_hint=(
+                    "Search timed out before completion. Repeat grep with the same "
+                    "pattern and prefix, passing next_cursor as cursor."
+                ),
+            )
     raise CtxdIncompleteSearchError(
         "ctxfs grep exceeded its continuation safety limit; narrow the prefix "
         "or pattern and retry"

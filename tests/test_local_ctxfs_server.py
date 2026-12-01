@@ -356,6 +356,15 @@ def test_local_ctxfs_mcp_reads_in_process(tmp_path) -> None:
     assert direct_search.status_code == 200
     assert direct_search.json()["items"][0]["path"] == "local-files/root/notes.md"
 
+    invalid_prefix = client.post(
+        "/api/ctxfs/search",
+        json={"query": "hello", "prefix": "local-files/root/"},
+    )
+    assert invalid_prefix.status_code == 400
+    assert invalid_prefix.json()["detail"] == (
+        "path or prefix must be a normalized relative ctxfs path without a trailing slash"
+    )
+
 
 def test_existing_catalog_stays_available_until_explicit_index_rebuild(tmp_path) -> None:
     root = tmp_path / "ctxfs"
@@ -541,9 +550,12 @@ def test_local_ctxfs_mcp_grep_does_not_retry_timeout_page(
     assert response.status_code == 200
     result = response.json()["result"]
     assert calls == [None]
-    assert result["isError"] is True
-    assert "stopped because of timeout" in result["content"][0]["text"]
-    assert "narrow the prefix or pattern and retry" in result["content"][0]["text"]
+    assert result.get("isError") is not True
+    partial = result["structuredContent"]
+    assert partial["complete"] is False
+    assert partial["stopped_by"] == "timeout"
+    assert partial["next_cursor"] == "unchanged-search-start"
+    assert partial["continuation_required"] is True
 
 
 def test_bearer_mode_rejects_missing_malformed_invalid_and_revoked_keys(

@@ -303,6 +303,8 @@ class SearchHit(_CtxfsModel):
     indexed_at: float = Field(gt=0, allow_inf_nan=False)
     excerpt: str | None = None
     excerpt_truncated: bool | None = None
+    excerpt_start_line: int | None = Field(default=None, ge=1)
+    excerpt_end_line: int | None = Field(default=None, ge=1)
 
 
 class SearchPage(_CtxfsModel):

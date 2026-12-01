@@ -168,9 +168,9 @@ class AsyncCtxfsClient:
         prefix: str = "",
         limit: int | None = None,
         timeout_seconds: float | None = None,
+        cursor: str | None = None,
     ) -> CtxfsGrepResult:
         items = []
-        cursor: str | None = None
         budget = GrepTimeoutBudget.start(timeout_seconds)
         page_timeout = timeout_seconds
         for _ in range(_GREP_MAX_TRANSPORT_PAGES):
@@ -191,11 +191,31 @@ class AsyncCtxfsClient:
                     items=items, complete=True, stopped_by="limit"
                 )
             if page.stopped_by == "timeout":
-                raise incomplete_grep_error("timeout")
+                return CtxfsGrepResult(
+                    items=items,
+                    complete=False,
+                    stopped_by="timeout",
+                    next_cursor=page.next_cursor,
+                    continuation_required=page.next_cursor is not None,
+                    continuation_hint=page.continuation_hint,
+                )
             if page.next_cursor is None:
                 raise incomplete_grep_error(page.stopped_by)
             cursor = page.next_cursor
-            page_timeout = budget.remaining()
+            try:
+                page_timeout = budget.remaining()
+            except CtxdIncompleteSearchError:
+                return CtxfsGrepResult(
+                    items=items,
+                    complete=False,
+                    stopped_by="timeout",
+                    next_cursor=cursor,
+                    continuation_required=True,
+                    continuation_hint=(
+                        "Search timed out before completion. Repeat grep with the "
+                        "same pattern and prefix, passing next_cursor as cursor."
+                    ),
+                )
         raise CtxdIncompleteSearchError(
             "ctxfs grep exceeded its continuation safety limit; narrow the prefix "
             "or pattern and retry"
@@ -349,11 +369,11 @@ class AsyncCtxfsClient:
     @staticmethod
     def _parse_response(response: httpx.Response) -> dict[str, Any]:
         if response.status_code >= 400:
-            message = _error_message(response.status_code)
             try:
                 payload: Any = response.json()
             except ValueError:
                 payload = response.text
+            message = _error_message(response.status_code, payload)
             raise CtxdError(message, status_code=response.status_code, payload=payload)
 
         try:
@@ -407,12 +427,14 @@ class CtxfsFiles:
         prefix: str = "",
         limit: int | None = None,
         timeout_seconds: float | None = None,
+        cursor: str | None = None,
     ) -> CtxfsGrepResult:
         return self._client.grep(
             pattern,
             prefix=prefix,
             limit=limit,
             timeout_seconds=timeout_seconds,
+            cursor=cursor,
         )
 
     def search(
@@ -530,6 +552,7 @@ class CtxfsClient:
         prefix: str = "",
         limit: int | None = None,
         timeout_seconds: float | None = None,
+        cursor: str | None = None,
     ) -> CtxfsGrepResult:
         return _run(
             self._async_client.grep(
@@ -537,6 +560,7 @@ class CtxfsClient:
                 prefix=prefix,
                 limit=limit,
                 timeout_seconds=timeout_seconds,
+                cursor=cursor,
             )
         )
 
@@ -586,7 +610,7 @@ def _drop_none(params: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in params.items() if value is not None}
 
 
-def _error_message(status_code: int) -> str:
+def _error_message(status_code: int, payload: Any = None) -> str:
     if status_code == 404:
         return "ctxfs path was not found"
     if status_code == 409:
@@ -594,5 +618,48 @@ def _error_message(status_code: int) -> str:
     if status_code == 503:
         return "ctxfs service is unavailable"
     if status_code in {400, 422}:
-        return "ctxfs request was invalid"
+        detail = _validation_detail(payload)
+        return "ctxfs request was invalid" + (f": {detail}" if detail else "")
     return f"ctxfs request failed with status {status_code}"
+
+
+def _validation_detail(payload: Any) -> str | None:
+    """Return useful validation context without echoing document queries or paths."""
+    if not isinstance(payload, dict):
+        return None
+    detail = payload.get("detail")
+    if isinstance(detail, str):
+        if detail.startswith("invalid ctxfs path:"):
+            return (
+                "path or prefix must be a normalized relative ctxfs path without a "
+                "trailing slash"
+            )
+        return detail
+    if not isinstance(detail, list) or not detail:
+        return None
+    error = detail[0]
+    if not isinstance(error, dict):
+        return None
+    location = error.get("loc")
+    field = location[-1] if isinstance(location, list) and location else "request"
+    message = error.get("msg")
+    if not isinstance(message, str):
+        return None
+    supplied = error.get("input")
+    safe_numeric_fields = {
+        "limit",
+        "offset",
+        "index_revision",
+        "excerpt_bytes",
+        "excerpt_limit",
+        "timeout_seconds",
+        "start_line",
+        "end_line",
+        "max_bytes",
+    }
+    value = (
+        f" (supplied {supplied!r})"
+        if field in safe_numeric_fields and isinstance(supplied, (int, float))
+        else ""
+    )
+    return f"{field}{value}: {message}"

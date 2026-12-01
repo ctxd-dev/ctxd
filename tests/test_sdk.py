@@ -356,6 +356,57 @@ def test_ctxfs_authentication_validation_distinguishes_forbidden_from_unauthoriz
     assert exc_info.value.status_code == 401
 
 
+def test_ctxfs_validation_error_identifies_numeric_field_and_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = CtxfsClient(endpoint="http://127.0.0.1:8765")
+
+    async def mock_request(self, method, url, **kwargs):
+        del self, method, url, kwargs
+        return httpx.Response(
+            422,
+            json={
+                "detail": [
+                    {
+                        "loc": ["body", "excerpt_bytes"],
+                        "msg": "Input should be less than or equal to 4096",
+                        "input": 8000,
+                    }
+                ]
+            },
+        )
+
+    monkeypatch.setattr("httpx.AsyncClient.request", mock_request)
+    with pytest.raises(
+        CtxdError,
+        match=(
+            r"ctxfs request was invalid: excerpt_bytes \(supplied 8000\): "
+            r"Input should be less than or equal to 4096"
+        ),
+    ):
+        client.files.search("private query", excerpt_bytes=8000)
+
+
+def test_synchronous_files_client_resumes_grep_from_supplied_cursor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = Client(ctxfs_endpoint="http://127.0.0.1:8765")
+
+    async def mock_request(self, method, url, *, params=None, **kwargs):
+        del self, kwargs
+        assert method == "GET" and url == "/api/ctxfs/grep"
+        assert params == {
+            "pattern": "needle",
+            "prefix": "root",
+            "cursor": "resume-here",
+        }
+        return httpx.Response(200, json={"items": [], "complete": True})
+
+    monkeypatch.setattr("httpx.AsyncClient.request", mock_request)
+    result = client.files.grep("needle", prefix="root", cursor="resume-here")
+    assert result.complete is True
+
+
 def test_synchronous_files_client_exposes_ctxfs_grep(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -461,7 +512,7 @@ def test_synchronous_files_client_automatically_resumes_grep(
     )
     assert result.complete is True
     assert [item.line for item in result.items] == ["needle one", "needle two"]
-    assert not hasattr(result, "next_cursor")
+    assert result.next_cursor is None
 
 
 def test_synchronous_files_client_does_not_retry_timeout_page(
@@ -486,8 +537,11 @@ def test_synchronous_files_client_does_not_retry_timeout_page(
 
     monkeypatch.setattr("httpx.AsyncClient.request", mock_request)
 
-    with pytest.raises(CtxdIncompleteSearchError, match="stopped because of timeout"):
-        client.files.grep("needle", timeout_seconds=10.0)
+    result = client.files.grep("needle", timeout_seconds=10.0)
+    assert result.complete is False
+    assert result.stopped_by == "timeout"
+    assert result.next_cursor == "unchanged-search-start"
+    assert result.continuation_required is True
     assert calls == 1
 
 
@@ -515,8 +569,10 @@ def test_synchronous_files_client_does_not_start_page_after_budget_expires(
 
     monkeypatch.setattr("httpx.AsyncClient.request", mock_request)
 
-    with pytest.raises(CtxdIncompleteSearchError, match="stopped because of timeout"):
-        client.files.grep("needle", timeout_seconds=10.0)
+    result = client.files.grep("needle", timeout_seconds=10.0)
+    assert result.complete is False
+    assert result.stopped_by == "timeout"
+    assert result.next_cursor == "later-page"
     assert calls == 1
 
 

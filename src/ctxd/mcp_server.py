@@ -67,14 +67,16 @@ TOOLS = [
             "(4) broaden the prefix only when the scoped search does not find "
             "enough context. "
             "Transport continuations are handled automatically within one "
-            "timeout budget. A timeout is not retried automatically; narrow the "
-            "prefix or pattern and retry."
+            "timeout budget. On timeout, collected matches and next_cursor are "
+            "returned; resume with the same pattern and prefix plus that cursor. "
+            "If the same page times out again, narrow the prefix or pattern and retry."
         ),
         {
             "pattern": {"type": "string"},
             "prefix": {"type": "string"},
             "limit": {"type": "integer", "minimum": 1},
             "timeout_seconds": {"type": "number", "minimum": 0.1, "maximum": 60.0},
+            "cursor": {"type": "string"},
         },
         ["pattern"],
     ),
@@ -213,6 +215,7 @@ def execute_client_tool(
             prefix=arguments.get("prefix", ""),
             limit=arguments.get("limit"),
             timeout_seconds=arguments.get("timeout_seconds"),
+            cursor=arguments.get("cursor"),
         )
     elif name == "search":
         value = files.search(
@@ -226,7 +229,12 @@ def execute_client_tool(
         )
     else:
         raise ValueError(f"Unknown ctxfs tool: {name}")
-    return value.model_dump(mode="json", exclude_none=name == "search")
+    payload = value.model_dump(mode="json", exclude_none=name == "search")
+    if name == "grep":
+        for key in ("next_cursor", "continuation_required", "continuation_hint"):
+            if payload.get(key) is None:
+                payload.pop(key, None)
+    return payload
 
 
 def _result(request_id: Any, result: dict[str, Any]) -> dict[str, Any]:
