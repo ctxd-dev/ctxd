@@ -24,7 +24,8 @@ previews and grep lines are leads, not a substitute for reading source context.
    current, approved, draft, example, or superseded.
 5. Use grep after ranked search and reads when an exact identifier, number, or
    phrase remains unresolved. If grep returns `next_cursor`, resume with the
-   same pattern and prefix. Read the containing document around useful matches.
+   same pattern and prefix. Read an exact path returned by that grep before
+   using the match, even if another document was already read.
 6. Answer only from verified document content. State unresolved gaps instead of
    inferring them, and return the supporting ctxd paths or document IDs.
 

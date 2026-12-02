@@ -69,6 +69,8 @@ TOOLS = [
             "Transport continuations are handled automatically within one "
             "timeout budget. On timeout, collected matches and next_cursor are "
             "returned; resume with the same pattern and prefix plus that cursor. "
+            "Every returned match is a locator, not answer evidence: read at least "
+            "one exact returned path after grep before using its content. "
             "If the same page times out again, narrow the prefix or pattern and retry."
         ),
         {

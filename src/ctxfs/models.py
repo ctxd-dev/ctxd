@@ -265,6 +265,17 @@ class GrepMatch(_CtxfsModel):
     match_start: int = Field(ge=0)
     match_end: int = Field(ge=0)
     content_hash: str
+    recommended_action: Literal["read"] = "read"
+    read_hint: str | None = None
+
+    @model_validator(mode="after")
+    def set_read_hint(self) -> "GrepMatch":
+        if self.read_hint is None:
+            self.read_hint = (
+                f"Read {self.path} around line {self.line_number} before using this "
+                "match as answer evidence."
+            )
+        return self
 
 
 class GrepPage(_CtxfsModel):

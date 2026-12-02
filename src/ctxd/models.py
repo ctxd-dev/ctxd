@@ -1,6 +1,6 @@
 from typing import Any, Generic, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from ctxfs.models import Machine as CtxfsMachine
 
@@ -90,6 +90,17 @@ class CtxfsGrepMatch(BaseModel):
     match_start: int | None = None
     match_end: int | None = None
     content_hash: str | None = None
+    recommended_action: str = "read"
+    read_hint: str | None = None
+
+    @model_validator(mode="after")
+    def set_read_hint(self) -> "CtxfsGrepMatch":
+        if self.read_hint is None:
+            self.read_hint = (
+                f"Read {self.path} around line {self.line_number} before using this "
+                "match as answer evidence."
+            )
+        return self
 
 
 class CtxfsGrepPage(BaseModel):

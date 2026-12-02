@@ -145,6 +145,11 @@ def test_local_mcp_grep_uses_real_client_files_facade(monkeypatch) -> None:
                 "match_start": None,
                 "match_end": None,
                 "content_hash": None,
+                "recommended_action": "read",
+                "read_hint": (
+                    "Read local-files/root/notes.txt around line 3 before using "
+                    "this match as answer evidence."
+                ),
             }
         ],
         "complete": True,
