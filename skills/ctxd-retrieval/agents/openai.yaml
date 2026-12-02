@@ -1,0 +1,4 @@
+interface:
+  display_name: "ctxd Retrieval"
+  short_description: "Search, paginate, read, and verify evidence with ctxd"
+  default_prompt: "Use ctxd to retrieve and verify evidence for this question."

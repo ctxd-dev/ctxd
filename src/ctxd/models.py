@@ -118,13 +118,16 @@ class CtxfsSearchHit(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     path: str
+    title: str = ""
     score: float
     content_hash: str
     indexed_at: float
+    matched_terms: list[str] = Field(default_factory=list)
     excerpt: str | None = None
     excerpt_truncated: bool | None = None
     excerpt_start_line: int | None = Field(default=None, ge=1)
     excerpt_end_line: int | None = Field(default=None, ge=1)
+    recommended_action: str = "read"
 
 
 class CtxfsSearchResult(BaseModel):
@@ -133,6 +136,7 @@ class CtxfsSearchResult(BaseModel):
     items: list[CtxfsSearchHit] = Field(default_factory=list)
     complete: bool = True
     stopped_by: str | None = None
+    candidate_pool_stopped_by: str | None = None
     next_offset: int | None = None
     index_revision: int
     index_updated_at: float | None = None

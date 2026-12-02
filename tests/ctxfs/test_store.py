@@ -386,6 +386,9 @@ def test_search_excerpts_default_on_and_can_be_disabled(tmp_path):
     assert "retry backoff" in excerpted.items[0].excerpt
     assert len(excerpted.items[0].excerpt.encode("utf-8")) <= 80
     assert excerpted.items[0].excerpt_truncated is True
+    assert excerpted.items[0].title
+    assert set(excerpted.items[0].matched_terms) == {"retry", "backoff"}
+    assert excerpted.items[0].recommended_action == "read"
     assert excerpted.items[0].excerpt_start_line == 1
     assert excerpted.items[0].excerpt_end_line == 1
     assert excerpted.items[1].excerpt is None
@@ -407,6 +410,25 @@ def test_search_excerpts_default_on_and_can_be_disabled(tmp_path):
     assert truncated is True
     assert start_line == 2
     assert end_line >= 3
+
+
+def test_search_reranker_rewards_coverage_title_and_phrase_evidence() -> None:
+    weak = store_module._search_rerank_score(
+        base_score=30.0,
+        title="Unrelated upload notes",
+        text="multipart upload",
+        selected_terms=["multipart", "upload", "limit", "request"],
+        query="multipart upload request limit",
+    )
+    decisive = store_module._search_rerank_score(
+        base_score=24.0,
+        title="Multipart upload request limits",
+        text="The multipart upload request limit is ten MiB per file.",
+        selected_terms=["multipart", "upload", "limit", "request"],
+        query="multipart upload request limit",
+    )
+
+    assert decisive > weak
 
 
 def test_search_telemetry_is_bounded_and_content_free(tmp_path, caplog):

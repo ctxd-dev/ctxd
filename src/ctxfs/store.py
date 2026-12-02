@@ -77,12 +77,16 @@ _SEARCH_STOP_WORDS = frozenset(
 )
 SEARCH_QUERY_MAX_CHARS = 4096
 SEARCH_TERM_LIMIT = 8
+SEARCH_RERANK_CANDIDATE_LIMIT = 100
 SEARCH_INDEX_SCHEMA_VERSION = 1
 SEARCH_INDEX_MIN_FREE_BYTES = 256 * 1024 * 1024
 SEARCH_INDEX_FREE_SPACE_MULTIPLIER = 2
 SEARCH_INDEX_PROGRESS_INTERVAL = 10_000
-SEARCH_EXCERPT_MAX_BYTES = 4096
-SEARCH_EXCERPT_MAX_HITS = 20
+SEARCH_EXCERPT_MAX_BYTES = 8192
+SEARCH_EXCERPT_MAX_HITS = 50
+SEARCH_DEFAULT_LIMIT = 20
+SEARCH_DEFAULT_EXCERPT_BYTES = 1200
+SEARCH_DEFAULT_EXCERPT_LIMIT = 8
 
 
 @dataclass
@@ -1659,11 +1663,11 @@ class CtxfsStore:
         query: str,
         *,
         prefix: str = "",
-        limit: int = 10,
+        limit: int = SEARCH_DEFAULT_LIMIT,
         offset: int = 0,
         index_revision: int | None = None,
-        excerpt_bytes: int = 800,
-        excerpt_limit: int = 5,
+        excerpt_bytes: int = SEARCH_DEFAULT_EXCERPT_BYTES,
+        excerpt_limit: int = SEARCH_DEFAULT_EXCERPT_LIMIT,
     ) -> SearchPage:
         started = time.monotonic()
         try:
@@ -1709,11 +1713,11 @@ class CtxfsStore:
         query: str,
         *,
         prefix: str = "",
-        limit: int = 10,
+        limit: int = SEARCH_DEFAULT_LIMIT,
         offset: int = 0,
         index_revision: int | None = None,
-        excerpt_bytes: int = 800,
-        excerpt_limit: int = 5,
+        excerpt_bytes: int = SEARCH_DEFAULT_EXCERPT_BYTES,
+        excerpt_limit: int = SEARCH_DEFAULT_EXCERPT_LIMIT,
     ) -> SearchPage:
         if not query or len(query) > SEARCH_QUERY_MAX_CHARS:
             raise ValueError("query must contain between 1 and 4096 characters")
@@ -1722,9 +1726,9 @@ class CtxfsStore:
         if offset < 0:
             raise ValueError("offset must be non-negative")
         if excerpt_bytes < 0 or excerpt_bytes > SEARCH_EXCERPT_MAX_BYTES:
-            raise ValueError("excerpt_bytes must be between 0 and 4096")
+            raise ValueError("excerpt_bytes must be between 0 and 8192")
         if excerpt_limit < 0 or excerpt_limit > SEARCH_EXCERPT_MAX_HITS:
-            raise ValueError("excerpt_limit must be between 0 and 20")
+            raise ValueError("excerpt_limit must be between 0 and 50")
         if bool(excerpt_bytes) != bool(excerpt_limit):
             raise ValueError("excerpt_bytes and excerpt_limit must both be zero or positive")
         normalized_prefix = _normalize_path(prefix) if prefix else ""
@@ -1783,50 +1787,81 @@ class CtxfsStore:
             JOIN search_index_entries AS e ON e.rowid = search_index.rowid
             WHERE search_index MATCH ? AND {scope_sql}
             ORDER BY rank, e.path
-            LIMIT ? OFFSET ?
+            LIMIT ?
             """,
-            (match_query, *scope_params, limit + 1, offset),
+            (match_query, *scope_params, SEARCH_RERANK_CANDIDATE_LIMIT + 1),
         ).fetchall()
-        has_more = len(rows) > limit
-        page_rows = rows[:limit]
+        candidate_pool_limited = len(rows) > SEARCH_RERANK_CANDIDATE_LIMIT
+        rows = rows[:SEARCH_RERANK_CANDIDATE_LIMIT]
+        candidates = []
+        for row in rows:
+            text = None
+            title = PurePosixPath(row["path"]).name
+            try:
+                candidate_text = self._tree_path(user_id, row["path"]).read_text()
+            except (OSError, UnicodeDecodeError):
+                pass
+            else:
+                if _sha256(candidate_text.encode("utf-8")) == row["content_hash"]:
+                    text = candidate_text
+                    title = _search_title(text, row["path"])
+            score, matched_terms = _search_rerank(
+                base_score=-row["rank"],
+                title=title,
+                text=text or "",
+                selected_terms=selected_terms,
+                query=query,
+            )
+            candidates.append((score, row["path"], row, text, title, matched_terms))
+        candidates.sort(key=lambda candidate: (-candidate[0], candidate[1]))
+        page_candidates = candidates[offset : offset + limit]
+        has_more = offset + len(page_candidates) < len(candidates)
         items = []
-        for position, row in enumerate(page_rows):
+        for position, (score, _, row, text, title, matched_terms) in enumerate(
+            page_candidates
+        ):
             excerpt = None
             excerpt_truncated = None
             excerpt_start_line = None
             excerpt_end_line = None
-            if excerpt_bytes and position < excerpt_limit:
-                try:
-                    text = self._tree_path(user_id, row["path"]).read_text()
-                except (OSError, UnicodeDecodeError):
-                    pass
-                else:
-                    if _sha256(text.encode("utf-8")) == row["content_hash"]:
-                        (
-                            excerpt,
-                            excerpt_truncated,
-                            excerpt_start_line,
-                            excerpt_end_line,
-                        ) = _bounded_search_excerpt_with_lines(
-                            text, selected_terms, excerpt_bytes
-                        )
+            if excerpt_bytes and position < excerpt_limit and text is not None:
+                (
+                    excerpt,
+                    excerpt_truncated,
+                    excerpt_start_line,
+                    excerpt_end_line,
+                ) = _bounded_search_excerpt_with_lines(
+                    text, selected_terms, excerpt_bytes
+                )
             items.append(
                 SearchHit(
                     path=row["path"],
-                    score=-row["rank"],
+                    title=title,
+                    score=score,
                     content_hash=row["content_hash"],
                     indexed_at=row["indexed_at"],
+                    matched_terms=matched_terms,
                     excerpt=excerpt,
                     excerpt_truncated=excerpt_truncated,
                     excerpt_start_line=excerpt_start_line,
                     excerpt_end_line=excerpt_end_line,
+                    recommended_action=(
+                        "read" if excerpt is None or excerpt_truncated else "answer_or_read"
+                    ),
                 )
             )
         return SearchPage(
             items=items,
-            complete=not has_more,
-            stopped_by="page_limit" if has_more else None,
-            next_offset=offset + len(page_rows) if has_more else None,
+            complete=not has_more and not candidate_pool_limited,
+            stopped_by=(
+                "page_limit"
+                if has_more
+                else "candidate_pool_limit"
+                if candidate_pool_limited
+                else None
+            ),
+            next_offset=offset + len(page_candidates) if has_more else None,
+            candidate_pool_stopped_by="limit" if candidate_pool_limited else None,
             **common,
         )
 
@@ -3314,6 +3349,62 @@ def _search_title(text: str, path: str) -> str:
         if title:
             return title[:512]
     return PurePosixPath(path).name[:512]
+
+
+def _search_rerank(
+    *,
+    base_score: float,
+    title: str,
+    text: str,
+    selected_terms: list[str],
+    query: str,
+) -> tuple[float, list[str]]:
+    """Blend BM25 with coverage, title, and phrase evidence over a bounded pool."""
+    if not selected_terms:
+        return base_score, []
+    body_token_list = _search_tokenize(text)
+    body_tokens = set(body_token_list)
+    body_pairs = set(zip(body_token_list, body_token_list[1:]))
+    title_tokens = set(_search_tokenize(title))
+    selected = [term.casefold() for term in selected_terms]
+    matched_terms = [term for term in selected_terms if term.casefold() in body_tokens]
+    matched = len(matched_terms)
+    title_matched = sum(term in title_tokens for term in selected)
+    query_order = [
+        term
+        for term in _search_tokenize(query)
+        if term in selected and term not in _SEARCH_STOP_WORDS
+    ]
+    adjacent_pairs = sum(
+        (left, right) in body_pairs
+        for left, right in zip(query_order, query_order[1:])
+        if left != right
+    )
+    score = (
+        base_score
+        + 10.0 * matched / len(selected)
+        + 12.0 * title_matched / len(selected)
+        + min(adjacent_pairs, 4) * 2.0
+    )
+    return score, matched_terms
+
+
+def _search_rerank_score(
+    *,
+    base_score: float,
+    title: str,
+    text: str,
+    selected_terms: list[str],
+    query: str,
+) -> float:
+    score, _ = _search_rerank(
+        base_score=base_score,
+        title=title,
+        text=text,
+        selected_terms=selected_terms,
+        query=query,
+    )
+    return score
 
 
 def _search_porter_stems(

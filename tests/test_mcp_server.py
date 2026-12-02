@@ -179,8 +179,8 @@ def test_local_mcp_search_uses_distinct_natural_language_query() -> None:
         limit=20,
         offset=0,
         index_revision=None,
-        excerpt_bytes=800,
-        excerpt_limit=5,
+        excerpt_bytes=1200,
+        excerpt_limit=8,
     )
     assert payload["items"][0]["path"] == "local-files/root/notes.md"
 

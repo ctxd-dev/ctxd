@@ -229,8 +229,8 @@ class AsyncCtxfsClient:
         limit: int | None = None,
         offset: int = 0,
         index_revision: int | None = None,
-        excerpt_bytes: int = 800,
-        excerpt_limit: int = 5,
+        excerpt_bytes: int = 1200,
+        excerpt_limit: int = 8,
     ) -> CtxfsSearchResult:
         params = _drop_none(
             {
@@ -445,8 +445,8 @@ class CtxfsFiles:
         limit: int | None = None,
         offset: int = 0,
         index_revision: int | None = None,
-        excerpt_bytes: int = 800,
-        excerpt_limit: int = 5,
+        excerpt_bytes: int = 1200,
+        excerpt_limit: int = 8,
     ) -> CtxfsSearchResult:
         return self._client.search(
             query,
@@ -572,8 +572,8 @@ class CtxfsClient:
         limit: int | None = None,
         offset: int = 0,
         index_revision: int | None = None,
-        excerpt_bytes: int = 800,
-        excerpt_limit: int = 5,
+        excerpt_bytes: int = 1200,
+        excerpt_limit: int = 8,
     ) -> CtxfsSearchResult:
         return _run(
             self._async_client.search(

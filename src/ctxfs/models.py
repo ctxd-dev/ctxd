@@ -298,19 +298,23 @@ class GrepPage(_CtxfsModel):
 
 class SearchHit(_CtxfsModel):
     path: str
+    title: str
     score: float = Field(allow_inf_nan=False)
     content_hash: str
     indexed_at: float = Field(gt=0, allow_inf_nan=False)
+    matched_terms: list[str] = Field(default_factory=list)
     excerpt: str | None = None
     excerpt_truncated: bool | None = None
     excerpt_start_line: int | None = Field(default=None, ge=1)
     excerpt_end_line: int | None = Field(default=None, ge=1)
+    recommended_action: Literal["read", "answer_or_read"]
 
 
 class SearchPage(_CtxfsModel):
     items: list[SearchHit] = Field(default_factory=list)
     complete: bool = True
     stopped_by: str | None = None
+    candidate_pool_stopped_by: str | None = None
     next_offset: int | None = Field(default=None, ge=0)
     index_revision: int = Field(ge=0)
     index_updated_at: float | None = Field(default=None, gt=0, allow_inf_nan=False)

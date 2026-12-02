@@ -70,21 +70,21 @@ authenticated on HTTP endpoints.
 ## Bounds and identity
 
 Directory, tree, glob, grep, and search responses are bounded by `limit`. Search
-selects up to eight corpus-rare terms from the natural-language query and uses
-title-weighted BM25 over the authorized prefix. Its response includes the index
-revision, freshness/count metadata, normalized query terms, scores, and a next
-offset. Pass the returned revision when requesting another page; pagination
+selects corpus-rare terms from the natural-language query, retrieves a bounded
+BM25 candidate pool, and reranks it for term coverage, title matches, and phrase
+proximity. Its response includes titles, matched terms, recommended follow-up,
+excerpt line ranges, the index revision, freshness/count metadata, scores, and
+a next offset. Pass the returned revision when requesting another page; pagination
 fails explicitly if a concurrent submission changed the index.
-Search returns ten results and up to five 800-byte evidence excerpts by default.
+Search returns twenty results and up to eight 1,200-byte evidence excerpts by default.
 Pass `excerpt_bytes=0` and `excerpt_limit=0` together for metadata-only results.
 
 Grep uses ripgrep's Rust regex syntax and a 2-second timeout by default;
 `timeout_seconds` accepts 0.1 through 60 seconds. The raw HTTP response exposes
 opaque continuation cursors for transport clients, and cursors become stale if
 the resumed file changes. The public SDK, CLI, and MCP tool consume non-timeout
-transport pages automatically within one timeout budget. They do not retry a
-timed-out page and fail explicitly with guidance to narrow the prefix or pattern
-when the result cannot be exhaustive. File reads include content identity
+transport pages automatically within one timeout budget. A timeout returns
+accumulated matches and a resumable cursor. File reads include content identity
 metadata so a caller can detect changed content.
 
 Every grep pattern scans files beneath the selected prefix and uses ripgrep for

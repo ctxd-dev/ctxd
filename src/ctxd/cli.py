@@ -215,6 +215,29 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     files_grep_parser.add_argument("--limit", type=int)
     files_grep_parser.add_argument("--timeout-seconds", type=float)
+    files_grep_parser.add_argument(
+        "--cursor",
+        help="Resume an incomplete grep using the returned next_cursor.",
+    )
+
+    files_search_parser = files_subparsers.add_parser(
+        "search",
+        help="Search indexed documents and return ranked evidence previews.",
+        description=(
+            "Search indexed ctxfs documents. Start with the complete question and a "
+            "relevant prefix. Read hits marked recommended_action=read. If decisive "
+            "evidence is absent and next_offset is present, request the next page "
+            "with the same query, prefix, and index revision. Use grep afterward for "
+            "an exact identifier or phrase that ranked search did not resolve."
+        ),
+    )
+    files_search_parser.add_argument("query")
+    files_search_parser.add_argument("--prefix", default="")
+    files_search_parser.add_argument("--limit", type=int, default=20)
+    files_search_parser.add_argument("--offset", type=int, default=0)
+    files_search_parser.add_argument("--index-revision", type=int)
+    files_search_parser.add_argument("--excerpt-bytes", type=int, default=1200)
+    files_search_parser.add_argument("--excerpt-limit", type=int, default=8)
 
     files_stat_parser = files_subparsers.add_parser("stat", help="Show path metadata.")
     files_stat_parser.add_argument("path")
@@ -685,6 +708,18 @@ def _handle_files(args: argparse.Namespace, client: Client) -> int:
             prefix=try_resolve_named_path(args.prefix) if args.prefix else "",
             limit=args.limit,
             timeout_seconds=args.timeout_seconds,
+            cursor=args.cursor,
+        )
+        return _emit_json_model(result)
+    if args.files_command == "search":
+        result = client.files.search(
+            args.query,
+            prefix=try_resolve_named_path(args.prefix) if args.prefix else "",
+            limit=args.limit,
+            offset=args.offset,
+            index_revision=args.index_revision,
+            excerpt_bytes=args.excerpt_bytes,
+            excerpt_limit=args.excerpt_limit,
         )
         return _emit_json_model(result)
     if args.files_command == "stat":

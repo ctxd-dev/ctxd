@@ -131,8 +131,9 @@ does not have that local folder configuration uses the canonical
 
 ctxfs deliberately exposes no shell and no arbitrary commands. `grep` uses
 ripgrep's Rust regular-expression syntax. `search` is a deterministic lexical
-retriever: it selects up to eight corpus-rare query terms and ranks authorized
-documents with title-weighted BM25. It does not use embeddings or expand the
+retriever: it selects corpus-rare query terms, obtains a bounded title-weighted
+BM25 candidate pool, and reranks it for coverage, title matches, and phrase
+proximity. It does not use embeddings or expand the
 caller's path scope. ripgrep is a required runtime dependency (version 13.0.0
 or newer); ctxfs never substitutes a different regex engine.
 
@@ -142,7 +143,7 @@ same transaction as the catalog mutation. Search responses report catalog and
 index counts, freshness, the selected normalized terms, and an index revision.
 Clients must echo that revision on later offset pages; a concurrent index update
 makes the page request fail rather than silently changing result order.
-Search returns ten results and up to five 800-byte evidence excerpts by default.
+Search returns twenty results and up to eight 1,200-byte evidence excerpts by default.
 Pass `excerpt_bytes=0` and `excerpt_limit=0` together for metadata-only results.
 An existing catalog without a ready index remains available for reads, grep and
 writes, while search returns `503` until an operator runs `server index rebuild`.
@@ -195,16 +196,20 @@ verified; it does not assert that every catalog row still has a corresponding
 file. Use `stat`, `tree`, or writer-status diagnostics to investigate broader
 catalog drift.
 
-Agents should scope retrieval before searching broadly:
+Agents should complete the retrieval loop before searching broadly:
 
 1. Inspect only tracked roots. Use
    `ctxd files tree local-files --depth 1` from the CLI, or call the MCP `tree`
    tool with `prefix=local-files` and `depth=1`.
 2. Select the relevant canonical `local-files/<ROOT_ID>` path returned by that
    tree operation.
-3. Reuse that exact path as the `grep` prefix (for example,
-   `prefix=local-files/ROOT_ID` after substituting the returned ID).
-4. Broaden the prefix only if the scoped search does not find enough context.
+3. Search with the complete question under that prefix. Inspect at least one
+   additional page when `next_offset` is returned.
+4. Read promising results, prioritizing `recommended_action=read` and matched
+   terms that cover different parts of the question.
+5. Use grep for exact unresolved identifiers or phrases, then read the
+   containing document. Resume a timeout with `next_cursor`.
+6. Broaden the prefix only if the scoped workflow does not find enough context.
 
 This keeps retrieval focused and makes search cost easier to understand without
 changing grep semantics.

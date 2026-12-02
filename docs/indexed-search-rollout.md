@@ -1,7 +1,7 @@
 # Indexed-search rollout gates
 
-Indexed search ships with the release-candidate configuration: ten results and
-up to five 800-byte excerpts by default. Callers that only need ranking metadata
+Indexed search ships with twenty reranked results and up to eight 1,200-byte
+excerpts by default. Callers that only need ranking metadata
 can explicitly pass `excerpt_bytes=0` and `excerpt_limit=0`.
 
 ## Pre-release gates

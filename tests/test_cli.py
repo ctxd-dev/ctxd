@@ -18,6 +18,7 @@ from ctxd.models import (
     CtxfsGrepMatch,
     CtxfsReadLinesResult,
     CtxfsReadResult,
+    CtxfsSearchResult,
 )
 
 
@@ -283,6 +284,7 @@ def test_files_grep_uses_ctxfs_without_backend_selection() -> None:
         prefix="",
         limit=None,
         timeout_seconds=7.5,
+        cursor=None,
     )
 
 
@@ -319,6 +321,42 @@ def test_scoped_grep_workflow_accepts_canonical_discovery_and_search_prefixes() 
         prefix=canonical_root,
         limit=None,
         timeout_seconds=None,
+        cursor=None,
+    )
+
+
+def test_files_search_exposes_ranked_pagination_and_evidence_controls() -> None:
+    result = CtxfsSearchResult(
+        items=[],
+        index_revision=7,
+        index_entry_count=10,
+        catalog_entry_count=10,
+        index_fresh=True,
+    )
+    with patch("ctxd.cli.ensure_started"), patch("ctxd.cli.Client") as client:
+        client.return_value.files.search.return_value = result
+        assert main(
+            [
+                "files",
+                "search",
+                "What changed?",
+                "--prefix",
+                "local-files/folder-1",
+                "--offset",
+                "20",
+                "--index-revision",
+                "7",
+            ]
+        ) == 0
+
+    client.return_value.files.search.assert_called_once_with(
+        "What changed?",
+        prefix="local-files/folder-1",
+        limit=20,
+        offset=20,
+        index_revision=7,
+        excerpt_bytes=1200,
+        excerpt_limit=8,
     )
 
 

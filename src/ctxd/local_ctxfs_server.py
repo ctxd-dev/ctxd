@@ -73,11 +73,11 @@ class CtxfsSearchRequest(BaseModel):
 
     query: str = Field(min_length=1, max_length=4096)
     prefix: str = ""
-    limit: int = Field(default=10, ge=1, le=100)
+    limit: int = Field(default=20, ge=1, le=100)
     offset: int = Field(default=0, ge=0)
     index_revision: int | None = Field(default=None, ge=0)
-    excerpt_bytes: int = Field(default=800, ge=0, le=4096)
-    excerpt_limit: int = Field(default=5, ge=0, le=20)
+    excerpt_bytes: int = Field(default=1200, ge=0, le=8192)
+    excerpt_limit: int = Field(default=8, ge=0, le=50)
 
 
 class MachineRegistrationBody(BaseModel):
@@ -635,11 +635,11 @@ def _execute_ctxfs_tool(
                 LOCAL_CTXFS_USER_ID,
                 arguments["query"],
                 prefix=arguments.get("prefix", ""),
-                limit=arguments.get("limit", 10),
+                limit=arguments.get("limit", 20),
                 offset=arguments.get("offset", 0),
                 index_revision=arguments.get("index_revision"),
-                excerpt_bytes=arguments.get("excerpt_bytes", 800),
-                excerpt_limit=arguments.get("excerpt_limit", 5),
+                excerpt_bytes=arguments.get("excerpt_bytes", 1200),
+                excerpt_limit=arguments.get("excerpt_limit", 8),
             )
         raise ValueError(f"Unknown ctxfs tool: {name}")
 

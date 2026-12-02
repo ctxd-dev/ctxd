@@ -173,11 +173,11 @@ class CtxfsReadService:
         query: str,
         *,
         prefix: str = "",
-        limit: int = 10,
+        limit: int = 20,
         offset: int = 0,
         index_revision: int | None = None,
-        excerpt_bytes: int = 800,
-        excerpt_limit: int = 5,
+        excerpt_bytes: int = 1200,
+        excerpt_limit: int = 8,
     ) -> SearchPage:
         return self._store.search(
             user_id,

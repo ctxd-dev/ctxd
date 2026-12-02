@@ -35,6 +35,7 @@ and option so additions and removals require an explicit documentation decision.
 | `files ls` | Workflow | Files |
 | `files read` | Workflow | Files |
 | `files read-lines` | Workflow | Files |
+| `files search` | Workflow | Files |
 | `files stat` | Workflow | Files |
 | `files tree` | Workflow | Files |
 | `folders` | Workflow | Folders |
@@ -146,25 +147,28 @@ ctxd files glob "Documents/**/*.md" --limit 100
 ctxd files stat Documents/notes.md
 ctxd files read Documents/notes.md --max-bytes 100000
 ctxd files read-lines Documents/notes.md --start 20 --end 40
+ctxd files search "Which deployment policy is current?" --prefix Documents
 ctxd files grep "deployment" --prefix Documents --limit 20
 ```
 
-Use a scoped-search workflow:
+Use a scoped retrieval workflow:
 
 1. Inspect only tracked roots with `ctxd files tree local-files --depth 1`.
 2. Select the canonical `local-files/<ROOT_ID>` path most likely to contain the
    answer from that command's output.
-3. Reuse that exact path as `--prefix`. For example, after replacing `ROOT_ID`
-   with the ID from the tree output, run
-   `ctxd files grep "deployment" --prefix local-files/ROOT_ID`.
-4. Broaden the prefix only when the scoped search does not find enough context.
+3. Search with the complete question and reuse that exact path as `--prefix`.
+4. If `next_offset` is present, inspect the next page with the same query,
+   prefix, and `index_revision`.
+5. Read promising paths, especially hits marked `recommended_action=read`.
+6. Use grep for an exact unresolved phrase or identifier, then read its file.
+7. Broaden the prefix only when the scoped workflow does not find enough context.
 
 Every listing and matching command is bounded. Grep uses ripgrep regular-expression
-syntax and automatically resumes non-timeout internal transport pages. An explicit
+syntax and automatically resumes non-timeout internal transport pages. Resume a
+timeout with `--cursor NEXT_CURSOR`, keeping the pattern and prefix unchanged. An explicit
 `--limit` is an intentional result bound; other incomplete searches fail with
 guidance to narrow the prefix or pattern. Use `--timeout-seconds` to override the
-2-second budget for the whole CLI grep call (0.1 to 60). A timed-out page is not
-retried automatically.
+2-second budget for the whole CLI grep call (0.1 to 60).
 
 ## ctxfs
 

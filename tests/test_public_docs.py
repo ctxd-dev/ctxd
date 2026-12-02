@@ -527,29 +527,28 @@ def test_public_docs_describe_scan_only_grep() -> None:
     assert "legacy derived grep tables" not in public_text
 
 
-def test_public_docs_teach_bounded_scoped_grep_discovery() -> None:
+def test_public_docs_teach_ranked_paginated_read_and_grep_workflow() -> None:
     cli_text = (PUBLIC_DOCS / "cli.md").read_text()
     ctxfs_text = (PUBLIC_DOCS / "ctxfs.md").read_text()
     api_text = (PUBLIC_DOCS / "api.md").read_text()
 
     canonical_namespace = "local-files"
     canonical_root_placeholder = f"{canonical_namespace}/<ROOT_ID>"
-    shell_safe_root_placeholder = f"{canonical_namespace}/ROOT_ID"
     assert "REST and MCP paths use canonical ctxfs paths" in api_text
     assert f"beneath `{canonical_namespace}/<ROOT_ID>/`" in api_text
 
     assert f"ctxd files tree {canonical_namespace} --depth 1" in cli_text
-    assert (
-        f"`ctxd files grep \"deployment\" --prefix {shell_safe_root_placeholder}`"
-        in cli_text
-    )
+    assert "ctxd files search" in cli_text
+    assert "next_offset" in cli_text
+    assert "recommended_action=read" in cli_text
+    assert "Use grep for an exact unresolved phrase" in cli_text
     assert f"canonical `{canonical_root_placeholder}` path" in cli_text
-    assert "Reuse that exact path as `--prefix`" in cli_text
     assert f"ctxd files tree {canonical_namespace} --depth 1" in ctxfs_text
     assert f"`prefix={canonical_namespace}` and `depth=1`" in ctxfs_text
     assert f"canonical `{canonical_root_placeholder}` path returned" in ctxfs_text
-    assert "Reuse that exact path as the `grep` prefix" in ctxfs_text
-    assert f"`prefix={shell_safe_root_placeholder}`" in ctxfs_text
+    assert "Search with the complete question" in ctxfs_text
+    assert "recommended_action=read" in ctxfs_text
+    assert "Resume a timeout with `next_cursor`" in ctxfs_text
 
     for text in (cli_text, ctxfs_text):
         assert "ctxd files tree --depth 1" not in text

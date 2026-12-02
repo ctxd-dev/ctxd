@@ -369,8 +369,8 @@ def test_ctxfs_validation_error_identifies_numeric_field_and_value(
                 "detail": [
                     {
                         "loc": ["body", "excerpt_bytes"],
-                        "msg": "Input should be less than or equal to 4096",
-                        "input": 8000,
+                        "msg": "Input should be less than or equal to 8192",
+                        "input": 9000,
                     }
                 ]
             },
@@ -380,11 +380,11 @@ def test_ctxfs_validation_error_identifies_numeric_field_and_value(
     with pytest.raises(
         CtxdError,
         match=(
-            r"ctxfs request was invalid: excerpt_bytes \(supplied 8000\): "
-            r"Input should be less than or equal to 4096"
+            r"ctxfs request was invalid: excerpt_bytes \(supplied 9000\): "
+            r"Input should be less than or equal to 8192"
         ),
     ):
-        client.files.search("private query", excerpt_bytes=8000)
+        client.files.search("private query", excerpt_bytes=9000)
 
 
 def test_synchronous_files_client_resumes_grep_from_supplied_cursor(

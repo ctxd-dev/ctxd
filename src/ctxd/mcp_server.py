@@ -84,8 +84,13 @@ TOOLS = [
         "search",
         (
             "Search authorized ctxfs documents by natural-language lexical relevance. "
-            "The query planner selects up to eight corpus-rare terms and ranks with "
-            "title-weighted BM25 and includes bounded evidence excerpts by default. "
+            "The query planner selects corpus-rare terms, reranks a broad candidate "
+            "pool for term coverage, title matches, and phrase proximity, and returns "
+            "bounded evidence previews. Read hits whose recommended_action is read. "
+            "When next_offset is present and the first page lacks decisive evidence, "
+            "request the next page with the same query, prefix, and index_revision. "
+            "If candidate_pool_stopped_by=limit, make a more focused query for any "
+            "unresolved part instead of treating absence as proof. "
             "Pass excerpt_bytes=0 and excerpt_limit=0 for metadata-only results. "
             "Use index_revision on later pages so a "
             "concurrent update cannot silently reorder pagination. Raw grep remains "
@@ -98,21 +103,21 @@ TOOLS = [
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 100,
-                "default": 10,
+                "default": 20,
             },
             "offset": {"type": "integer", "minimum": 0},
             "index_revision": {"type": "integer", "minimum": 0},
             "excerpt_bytes": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 4096,
-                "default": 800,
+                "maximum": 8192,
+                "default": 1200,
             },
             "excerpt_limit": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 20,
-                "default": 5,
+                "maximum": 50,
+                "default": 8,
             },
         },
         ["query"],
@@ -191,7 +196,7 @@ def execute_client_tool(
         value = files.tree(
             arguments.get("prefix", ""),
             depth=arguments.get("depth"),
-            limit=arguments.get("limit"),
+            limit=arguments.get("limit", 20),
         )
     elif name == "glob":
         value = files.glob(
@@ -224,8 +229,8 @@ def execute_client_tool(
             limit=arguments.get("limit"),
             offset=arguments.get("offset", 0),
             index_revision=arguments.get("index_revision"),
-            excerpt_bytes=arguments.get("excerpt_bytes", 800),
-            excerpt_limit=arguments.get("excerpt_limit", 5),
+            excerpt_bytes=arguments.get("excerpt_bytes", 1200),
+            excerpt_limit=arguments.get("excerpt_limit", 8),
         )
     else:
         raise ValueError(f"Unknown ctxfs tool: {name}")
