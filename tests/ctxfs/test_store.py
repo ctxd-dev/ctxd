@@ -35,6 +35,11 @@ from ctxfs import (
 from ctxfs.store import GREP_MAX_JSON_RECORD_BYTES
 
 
+def test_search_planner_uses_validated_term_and_candidate_budgets() -> None:
+    assert store_module.SEARCH_TERM_LIMIT == 16
+    assert store_module.SEARCH_RERANK_CANDIDATE_LIMIT == 250
+
+
 def _put(path: str, source_key: str, text: str) -> PutOperation:
     return PutOperation(
         path=path,

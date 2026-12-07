@@ -10,24 +10,31 @@ previews and grep lines are leads, not a substitute for reading source context.
 
 1. Choose the narrowest authorized source prefix that can contain the answer.
    Use `tree` only when the available roots are unknown.
-2. Search with the complete question. The default 20 results and eight previews
-   are normally appropriate; do not reduce them before seeing the first page.
+2. Split a multi-part question into the facts it requests, including entities,
+   qualifiers, dates, products, and sources. Search first with the complete
+   question. The default 20 results and eight previews are normally appropriate;
+   do not reduce them before seeing the first page.
 3. When `next_offset` is returned, inspect at least the next page using the same
    query, prefix, and `index_revision`. Continue further when neither page has
    evidence covering every requested fact.
    If `candidate_pool_stopped_by=limit`, issue a narrower query for unresolved
    qualifiers rather than treating absence from the bounded pool as proof.
-4. Read at least one promising returned path before answering. Prioritize hits
+4. After the first two pages, issue focused indexed searches for unresolved
+   facts using their distinctive entity and qualifier. Use no more than three
+   focused follow-ups. For lists or completeness questions, diversify across
+   relevant documents and sources instead of repeatedly reading near-duplicates.
+5. Read at least one promising returned path before answering. Prioritize hits
    with `recommended_action=read`, matching titles, and `matched_terms` covering
    different parts of the question. For multi-part or conflicting evidence,
    read enough documents to resolve each part and determine which material is
    current, approved, draft, example, or superseded.
-5. Use grep after ranked search and reads when an exact identifier, number, or
+6. Use grep after ranked search and reads when an exact identifier, number, or
    phrase remains unresolved. If grep returns `next_cursor`, resume with the
    same pattern and prefix. Read an exact path returned by that grep before
    using the match, even if another document was already read.
-6. Answer only from verified document content. State unresolved gaps instead of
-   inferring them, and return the supporting ctxd paths or document IDs.
+7. Before answering, map each requested fact to a document you read. Answer only
+   from verified content, state unresolved gaps instead of inferring them, and
+   return the supporting ctxd paths or document IDs.
 
 CLI equivalents:
 

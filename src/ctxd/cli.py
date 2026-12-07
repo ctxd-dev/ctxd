@@ -227,8 +227,10 @@ def _build_parser() -> argparse.ArgumentParser:
             "Search indexed ctxfs documents. Start with the complete question and a "
             "relevant prefix. Read hits marked recommended_action=read. If decisive "
             "evidence is absent and next_offset is present, request the next page "
-            "with the same query, prefix, and index revision. Use grep afterward for "
-            "an exact identifier or phrase that ranked search did not resolve."
+            "with the same query, prefix, and index revision. For a multi-part "
+            "question, make focused indexed searches for unresolved entities or "
+            "qualifiers and read evidence for every requested fact. Use grep afterward "
+            "for an exact identifier or phrase that ranked search did not resolve."
         ),
     )
     files_search_parser.add_argument("query")
