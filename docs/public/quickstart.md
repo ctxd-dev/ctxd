@@ -15,6 +15,22 @@ pip install ctxd
 ctxd --version
 ```
 
+Alternatively, install the same CLI through npm. This method requires Node.js
+20 or later and Python 3.11 or 3.12:
+
+```bash
+npm install --global @ctxd-dev/ctxd
+ctxd --version
+```
+
+Cargo users can install the same CLI through the `ctxd-cli` crate. This method
+requires Rust 1.85 or later and Python 3.11 or 3.12:
+
+```bash
+cargo install ctxd-cli
+ctxd --version
+```
+
 ## 2. Start and verify local ctxfs
 
 ```bash

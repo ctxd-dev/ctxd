@@ -1,0 +1,34 @@
+{
+  "name": "@ctxd-dev/ctxd",
+  "version": "0.1.17",
+  "description": "npm installer and launcher for the ctxd local context CLI",
+  "license": "MIT",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ctxd-dev/ctxd.git"
+  },
+  "homepage": "https://ctxd.dev/",
+  "bugs": {
+    "url": "https://github.com/ctxd-dev/ctxd/issues"
+  },
+  "bin": {
+    "ctxd": "bin/ctxd.js"
+  },
+  "files": [
+    "bin",
+    "scripts",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "postinstall": "node scripts/install.js",
+    "test": "node test/smoke-test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -72,6 +72,76 @@ jobs:
           "$RUNNER_TEMP/ctxd-wheel-smoke/bin/python" -c \
             "import ctxd, ctxfs, ctxd.tracker, ctxd.local_ctxfs_service"
 
+  test-npm:
+    name: Test npm Package
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set Up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install npm Package Metadata
+        working-directory: npm
+        run: npm ci --ignore-scripts
+
+      - name: Test npm Installer and Launcher
+        working-directory: npm
+        run: npm test
+
+      - name: Inspect npm Package Contents
+        working-directory: npm
+        run: npm pack --dry-run
+
+  test-rust:
+    name: Test Cargo Package (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, windows-latest]
+
+    defaults:
+      run:
+        working-directory: rust/ctxd-cli
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set Up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check Formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Run Tests
+        run: cargo test --locked
+
+      - name: Verify Crate Package
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo publish --dry-run --locked
+
   publish:
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     name: Publish to PyPI
@@ -116,3 +186,95 @@ jobs:
       - name: Publish Distributions to PyPI
         if: ${{ steps.pypi_version.outputs.exists == 'false' }}
         uses: pypa/gh-action-pypi-publish@release/v1
+
+  publish-npm:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    name: Publish to npm
+    needs: [test-npm, publish]
+    runs-on: ubuntu-latest
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/@ctxd-dev/ctxd
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: npm
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set Up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+
+      - name: Set Up OIDC-Compatible npm
+        run: npm install --global "npm@^11.5.1"
+
+      - name: Check npm Version
+        id: npm_version
+        run: |
+          PACKAGE_NAME=$(node -p "require('./package.json').name")
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          if npm view "$PACKAGE_NAME@$VERSION" version > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish Package to npm
+        if: ${{ steps.npm_version.outputs.exists == 'false' }}
+        run: npm publish --access public
+
+  publish-crate:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    name: Publish to crates.io
+    needs: [test-rust, publish]
+    runs-on: ubuntu-latest
+    environment:
+      name: crates-io
+      url: https://crates.io/crates/ctxd-cli
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: rust/ctxd-cli
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set Up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Check crates.io Version
+        id: crate_version
+        run: |
+          VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          if curl -A "ctxd-release-workflow/1.0" -fsS \
+            "https://crates.io/api/v1/crates/ctxd-cli/$VERSION" > /dev/null; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Authenticate with crates.io
+        if: ${{ steps.crate_version.outputs.exists == 'false' }}
+        id: crates_io_auth
+        uses: rust-lang/crates-io-auth-action@v1
+
+      - name: Publish Crate
+        if: ${{ steps.crate_version.outputs.exists == 'false' }}
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates_io_auth.outputs.token }}
+        run: cargo publish --locked

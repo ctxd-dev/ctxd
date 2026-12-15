@@ -1,0 +1,27 @@
+[package]
+name = "ctxd-cli"
+version = "0.1.17"
+edition = "2024"
+rust-version = "1.85"
+description = "Cargo installer and launcher for the ctxd local context CLI"
+license = "MIT"
+repository = "https://github.com/ctxd-dev/ctxd"
+homepage = "https://ctxd.dev/"
+readme = "README.md"
+keywords = ["ai", "context", "agents", "cli", "ctxfs"]
+categories = ["command-line-utilities"]
+publish = ["crates-io"]
+include = [
+    "src/**",
+    "tests/**",
+    "Cargo.toml",
+    "Cargo.lock",
+    "README.md",
+    "LICENSE",
+]
+
+[[bin]]
+name = "ctxd"
+path = "src/main.rs"
+
+[dependencies]
