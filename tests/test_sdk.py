@@ -324,9 +324,9 @@ def test_ctxfs_http_mcp_allows_multi_page_grep_read_with_bounded_connection(
         )
 
     monkeypatch.setattr("httpx.AsyncClient.request", mock_request)
-    assert client.call_tool(
-        "grep", {"pattern": "needle", "timeout_seconds": 60.0}
-    ) == {"items": []}
+    assert client.call_tool("grep", {"pattern": "needle", "timeout_seconds": 60.0}) == {
+        "items": []
+    }
 
 
 def test_ctxfs_authentication_validation_distinguishes_forbidden_from_unauthorized(
@@ -466,6 +466,39 @@ def test_synchronous_files_client_posts_search_query_in_json(
     assert result.items == []
 
 
+def test_public_synchronous_files_client_exposes_search(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = Client(ctxfs_endpoint="http://127.0.0.1:8765")
+
+    async def mock_request(self, method, url, *, json=None, **kwargs):
+        assert method == "POST" and url == "/api/ctxfs/search"
+        assert json == {
+            "query": "private acquisition plan",
+            "prefix": "root",
+            "limit": 20,
+            "offset": 0,
+            "excerpt_bytes": 1200,
+            "excerpt_limit": 8,
+        }
+        return httpx.Response(
+            200,
+            json={
+                "items": [],
+                "complete": True,
+                "index_revision": 1,
+                "index_entry_count": 0,
+                "catalog_entry_count": 0,
+                "index_fresh": True,
+                "query_terms": [],
+            },
+        )
+
+    monkeypatch.setattr("httpx.AsyncClient.request", mock_request)
+    result = client.files.search("private acquisition plan", prefix="root", limit=20)
+    assert result.items == []
+
+
 def test_synchronous_files_client_automatically_resumes_grep(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -485,17 +518,13 @@ def test_synchronous_files_client_automatically_resumes_grep(
         if getattr(mock_request, "called", False):
             expected["cursor"] = "later-page"
             response = {
-                "items": [
-                    {"path": "root/b", "line_number": 2, "line": "needle two"}
-                ],
+                "items": [{"path": "root/b", "line_number": 2, "line": "needle two"}],
                 "complete": True,
             }
         else:
             mock_request.called = True
             response = {
-                "items": [
-                    {"path": "root/a", "line_number": 1, "line": "needle one"}
-                ],
+                "items": [{"path": "root/a", "line_number": 1, "line": "needle one"}],
                 "complete": False,
                 "stopped_by": "limit",
                 "next_cursor": "later-page",

@@ -114,6 +114,29 @@ class FilesClient:
             )
         )
 
+    def search(
+        self,
+        query: str,
+        *,
+        prefix: str = "",
+        limit: int | None = None,
+        offset: int = 0,
+        index_revision: int | None = None,
+        excerpt_bytes: int = 1200,
+        excerpt_limit: int = 8,
+    ):
+        return self._client._run(
+            self._client._async_client.files.search(
+                query,
+                prefix=prefix,
+                limit=limit,
+                offset=offset,
+                index_revision=index_revision,
+                excerpt_bytes=excerpt_bytes,
+                excerpt_limit=excerpt_limit,
+            )
+        )
+
     def read(self, path: str, *, max_bytes: int | None = None):
         return self._client._run(
             self._client._async_client.files.read(path, max_bytes=max_bytes)
