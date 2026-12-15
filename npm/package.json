@@ -1,6 +1,6 @@
 {
   "name": "@ctxd-dev/ctxd",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "description": "npm installer and launcher for the ctxd local context CLI",
   "license": "MIT",
   "type": "module",

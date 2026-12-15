@@ -1,6 +1,6 @@
 [package]
 name = "ctxd-cli"
-version = "0.1.17"
+version = "0.1.18"
 edition = "2024"
 rust-version = "1.85"
 description = "Cargo installer and launcher for the ctxd local context CLI"
