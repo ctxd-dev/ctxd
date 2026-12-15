@@ -10,6 +10,7 @@
     "excerpt_bytes": 1200,
     "excerpt_limit": 8,
     "focused_follow_up_limit": 3,
+    "tool_call_limit": 30,
     "grep_timeout_seconds": 10
   },
   "core_rules": [

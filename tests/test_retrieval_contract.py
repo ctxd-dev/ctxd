@@ -46,6 +46,7 @@ def test_checked_in_skill_is_generated_from_contract() -> None:
 
 def test_mcp_and_cli_share_descriptions_and_defaults() -> None:
     defaults = retrieval_defaults()
+    assert defaults["tool_call_limit"] == 30
     mcp = {tool["name"]: tool for tool in tool_descriptions()}
     cli_search = _cli_files_parser("search")
     cli_grep = _cli_files_parser("grep")
