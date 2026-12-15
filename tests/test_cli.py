@@ -1,6 +1,6 @@
+import json
 from contextlib import redirect_stdout
 from io import StringIO
-import json
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -20,6 +20,7 @@ from ctxd.models import (
     CtxfsReadResult,
     CtxfsSearchResult,
 )
+from ctxd.retrieval_contract import tool_description
 
 
 def test_cli_version_prints_sdk_version() -> None:
@@ -71,23 +72,14 @@ def test_server_index_status_and_rebuild(tmp_path) -> None:
     assert rebuilt["revision"] > status["revision"]
 
 
-def test_files_grep_help_teaches_scoped_search_methodology() -> None:
+def test_files_grep_help_uses_shared_retrieval_contract() -> None:
     stdout = StringIO()
     with redirect_stdout(stdout), pytest.raises(SystemExit) as exc:
         main(["files", "grep", "--help"])
     assert exc.value.code == 0
-    output = " ".join(stdout.getvalue().replace("-\n", "-").lower().split())
-    steps = (
-        "inspect tracked roots with ctxd files tree local-files --depth 1",
-        "select the relevant canonical local-files/<root_id> path returned by that command",
-        "reuse that exact path as --prefix",
-        "broaden the prefix only when",
-    )
-    positions = [output.index(step) for step in steps]
-    assert positions == sorted(positions)
-    assert "ctxd files tree --depth 1" not in output
-    assert "such as slack" not in output
-    assert "local-files/slack" not in output
+    output = " ".join(stdout.getvalue().replace("-\n", "-").split())
+    shared = " ".join(tool_description("grep").split())
+    assert shared in output
 
 
 @pytest.mark.parametrize("command", ["search", "fetch", "profile", "backend"])
@@ -99,9 +91,11 @@ def test_removed_commands_are_unknown(command: str) -> None:
 
 def test_endpoint_set_validates_and_saves() -> None:
     stdout = StringIO()
-    with patch("ctxd.cli.CtxfsClient") as client, patch(
-        "ctxd.cli.save_ctxfs_endpoint"
-    ) as save, redirect_stdout(stdout):
+    with (
+        patch("ctxd.cli.CtxfsClient") as client,
+        patch("ctxd.cli.save_ctxfs_endpoint") as save,
+        redirect_stdout(stdout),
+    ):
         assert main(["endpoint", "set", "https://ctxfs.example/"]) == 0
     client.return_value.validate_authentication.assert_called_once_with()
     save.assert_called_once_with("https://ctxfs.example")
@@ -109,13 +103,15 @@ def test_endpoint_set_validates_and_saves() -> None:
 
 def test_login_validates_prompted_key_before_saving() -> None:
     stdout = StringIO()
-    with patch.dict("os.environ", {"CTXD_CTXFS_API_KEY": ""}, clear=False), patch(
-        "ctxd.cli.resolve_ctxfs_api_key", return_value=None
-    ), patch("ctxd.cli.sys.stdin.isatty", return_value=True), patch(
-        "ctxd.cli.getpass.getpass", return_value="reader-token"
-    ), patch("ctxd.cli.CtxfsClient") as client, patch(
-        "ctxd.cli.save_ctxfs_api_key"
-    ) as save, redirect_stdout(stdout):
+    with (
+        patch.dict("os.environ", {"CTXD_CTXFS_API_KEY": ""}, clear=False),
+        patch("ctxd.cli.resolve_ctxfs_api_key", return_value=None),
+        patch("ctxd.cli.sys.stdin.isatty", return_value=True),
+        patch("ctxd.cli.getpass.getpass", return_value="reader-token"),
+        patch("ctxd.cli.CtxfsClient") as client,
+        patch("ctxd.cli.save_ctxfs_api_key") as save,
+        redirect_stdout(stdout),
+    ):
         assert main(["login", "--endpoint", "https://ctxfs.example/"]) == 0
 
     client.assert_called_once_with(
@@ -127,11 +123,11 @@ def test_login_validates_prompted_key_before_saving() -> None:
 
 
 def test_login_validation_failure_does_not_save() -> None:
-    with patch.dict(
-        "os.environ", {"CTXD_CTXFS_API_KEY": "bad-token"}, clear=False
-    ), patch("ctxd.cli.CtxfsClient") as client, patch(
-        "ctxd.cli.save_ctxfs_api_key"
-    ) as save:
+    with (
+        patch.dict("os.environ", {"CTXD_CTXFS_API_KEY": "bad-token"}, clear=False),
+        patch("ctxd.cli.CtxfsClient") as client,
+        patch("ctxd.cli.save_ctxfs_api_key") as save,
+    ):
         client.return_value.validate_authentication.side_effect = CtxdAuthError(
             "unauthorized"
         )
@@ -155,14 +151,17 @@ def test_status_checks_explicit_endpoint_with_endpoint_credentials() -> None:
 
 def test_status_starts_default_local_ctxfs() -> None:
     stdout = StringIO()
-    with patch(
-        "ctxd.cli.resolve_ctxfs_endpoint_details",
-        return_value=CtxfsEndpointResolution(
-            "unix:///tmp/ctxfs.sock", "default-managed-socket", True
+    with (
+        patch(
+            "ctxd.cli.resolve_ctxfs_endpoint_details",
+            return_value=CtxfsEndpointResolution(
+                "unix:///tmp/ctxfs.sock", "default-managed-socket", True
+            ),
         ),
-    ), patch("ctxd.cli.ensure_started") as start, patch(
-        "ctxd.cli.CtxfsClient"
-    ) as client, redirect_stdout(stdout):
+        patch("ctxd.cli.ensure_started") as start,
+        patch("ctxd.cli.CtxfsClient") as client,
+        redirect_stdout(stdout),
+    ):
         assert main(["status"]) == 0
     start.assert_called_once_with()
     client.return_value.status.assert_called_once_with()
@@ -223,11 +222,12 @@ def test_machine_register_uses_environment_token_without_printing_secrets() -> N
             "endpoint": "https://ctxfs.example",
         },
     )
-    with patch.dict(
-        "os.environ", {"CTXD_CTXFS_ENROLLMENT_TOKEN": "enrollment-secret"}
-    ), patch("ctxd.cli.configure_machine"), patch(
-        "ctxd.cli.register_machine", return_value=(status, False)
-    ) as register, redirect_stdout(stdout):
+    with (
+        patch.dict("os.environ", {"CTXD_CTXFS_ENROLLMENT_TOKEN": "enrollment-secret"}),
+        patch("ctxd.cli.configure_machine"),
+        patch("ctxd.cli.register_machine", return_value=(status, False)) as register,
+        redirect_stdout(stdout),
+    ):
         assert (
             main(
                 [
@@ -254,9 +254,11 @@ def test_machine_status_json_is_local_only_and_secret_free() -> None:
         "registration_state": "registered",
         "machine_id": "machine-1",
     }
-    with patch("ctxd.cli.machine_status", return_value=status) as local_status, patch(
-        "ctxd.cli.CtxfsClient"
-    ) as client, redirect_stdout(stdout):
+    with (
+        patch("ctxd.cli.machine_status", return_value=status) as local_status,
+        patch("ctxd.cli.CtxfsClient") as client,
+        redirect_stdout(stdout),
+    ):
         assert main(["machine", "status", "--json"]) == 0
     local_status.assert_called_once_with(endpoint=None)
     client.assert_not_called()
@@ -335,19 +337,22 @@ def test_files_search_exposes_ranked_pagination_and_evidence_controls() -> None:
     )
     with patch("ctxd.cli.ensure_started"), patch("ctxd.cli.Client") as client:
         client.return_value.files.search.return_value = result
-        assert main(
-            [
-                "files",
-                "search",
-                "What changed?",
-                "--prefix",
-                "local-files/folder-1",
-                "--offset",
-                "20",
-                "--index-revision",
-                "7",
-            ]
-        ) == 0
+        assert (
+            main(
+                [
+                    "files",
+                    "search",
+                    "What changed?",
+                    "--prefix",
+                    "local-files/folder-1",
+                    "--offset",
+                    "20",
+                    "--index-revision",
+                    "7",
+                ]
+            )
+            == 0
+        )
 
     client.return_value.files.search.assert_called_once_with(
         "What changed?",
@@ -420,11 +425,12 @@ def test_file_metadata_commands_resolve_named_folders_and_emit_json(
     files = SimpleNamespace(**{method: operation})
 
     stdout = StringIO()
-    with patch.dict(
-        "os.environ", {"CTXD_CONFIG_PATH": str(config_path)}, clear=False
-    ), patch("ctxd.cli.ensure_started"), patch(
-        "ctxd.cli.Client", return_value=SimpleNamespace(files=files)
-    ), redirect_stdout(stdout):
+    with (
+        patch.dict("os.environ", {"CTXD_CONFIG_PATH": str(config_path)}, clear=False),
+        patch("ctxd.cli.ensure_started"),
+        patch("ctxd.cli.Client", return_value=SimpleNamespace(files=files)),
+        redirect_stdout(stdout),
+    ):
         assert main(arguments) == 0
 
     operation.assert_called_once_with(*expected_args, **expected_kwargs)
@@ -445,12 +451,16 @@ def test_files_read_resolves_named_folder_and_warns_when_truncated(
     )
     stdout = StringIO()
     stderr = StringIO()
-    with patch.dict(
-        "os.environ", {"CTXD_CONFIG_PATH": str(config_path)}, clear=False
-    ), patch("ctxd.cli.ensure_started"), patch(
-        "ctxd.cli.Client",
-        return_value=SimpleNamespace(files=SimpleNamespace(read=read)),
-    ), redirect_stdout(stdout), patch("sys.stderr", stderr):
+    with (
+        patch.dict("os.environ", {"CTXD_CONFIG_PATH": str(config_path)}, clear=False),
+        patch("ctxd.cli.ensure_started"),
+        patch(
+            "ctxd.cli.Client",
+            return_value=SimpleNamespace(files=SimpleNamespace(read=read)),
+        ),
+        redirect_stdout(stdout),
+        patch("sys.stderr", stderr),
+    ):
         assert main(["files", "read", "Documents/README.md", "--max-bytes", "7"]) == 0
 
     read.assert_called_once_with("local-files/folder-1/README.md", max_bytes=7)
@@ -472,12 +482,15 @@ def test_files_read_lines_resolves_named_folder_and_emits_requested_lines(
         )
     )
     stdout = StringIO()
-    with patch.dict(
-        "os.environ", {"CTXD_CONFIG_PATH": str(config_path)}, clear=False
-    ), patch("ctxd.cli.ensure_started"), patch(
-        "ctxd.cli.Client",
-        return_value=SimpleNamespace(files=SimpleNamespace(read_lines=read_lines)),
-    ), redirect_stdout(stdout):
+    with (
+        patch.dict("os.environ", {"CTXD_CONFIG_PATH": str(config_path)}, clear=False),
+        patch("ctxd.cli.ensure_started"),
+        patch(
+            "ctxd.cli.Client",
+            return_value=SimpleNamespace(files=SimpleNamespace(read_lines=read_lines)),
+        ),
+        redirect_stdout(stdout),
+    ):
         assert (
             main(
                 [

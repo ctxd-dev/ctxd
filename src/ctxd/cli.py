@@ -16,15 +16,16 @@ from ctxd.config import (
     save_ctxfs_api_key,
     save_ctxfs_endpoint,
 )
+from ctxd.ctxfs_client import CtxfsClient
 from ctxd.folders import (
     add_folder,
     list_folders,
     remove_folder,
     try_resolve_named_path,
 )
-from ctxd.ctxfs_client import CtxfsClient
-from ctxd.local_ctxfs_service import ensure_started, serve as ctxfs_serve
 from ctxd.local_ctxfs_service import default_paths as default_ctxfs_paths
+from ctxd.local_ctxfs_service import ensure_started
+from ctxd.local_ctxfs_service import serve as ctxfs_serve
 from ctxd.machine_identity import (
     configure_machine,
     machine_status,
@@ -32,11 +33,10 @@ from ctxd.machine_identity import (
     unchanged_description,
 )
 from ctxd.public_environment import PublicEnvironmentVariable, getenv
-from ctxd.tracker_service import (
-    start as tracker_start,
-    status as tracker_status,
-    stop as tracker_stop,
-)
+from ctxd.retrieval_contract import retrieval_defaults, tool_description
+from ctxd.tracker_service import start as tracker_start
+from ctxd.tracker_service import status as tracker_status
+from ctxd.tracker_service import stop as tracker_stop
 from ctxfs.auth import Scope
 from ctxfs.credentials import CredentialStore, IssuedCredential
 from ctxfs.store import CtxfsStore
@@ -81,6 +81,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _build_parser() -> argparse.ArgumentParser:
+    retrieval = retrieval_defaults()
     parser = argparse.ArgumentParser(
         prog="ctxd",
         description=("Track local folders and inspect indexed content through ctxfs."),
@@ -197,15 +198,7 @@ def _build_parser() -> argparse.ArgumentParser:
     files_grep_parser = files_subparsers.add_parser(
         "grep",
         help="Search file contents.",
-        description=(
-            "Search file contents with ripgrep syntax. Retrieval method: "
-            "(1) inspect tracked roots with "
-            "ctxd files tree local-files --depth 1, "
-            "(2) select the relevant canonical local-files/<ROOT_ID> path "
-            "returned by that command, (3) reuse that exact path as --prefix, and "
-            "(4) broaden the prefix only when the scoped search does not find "
-            "enough context."
-        ),
+        description=tool_description("grep"),
     )
     files_grep_parser.add_argument("pattern")
     files_grep_parser.add_argument(
@@ -223,23 +216,21 @@ def _build_parser() -> argparse.ArgumentParser:
     files_search_parser = files_subparsers.add_parser(
         "search",
         help="Search indexed documents and return ranked evidence previews.",
-        description=(
-            "Search indexed ctxfs documents. Start with the complete question and a "
-            "relevant prefix. Read hits marked recommended_action=read. If decisive "
-            "evidence is absent and next_offset is present, request the next page "
-            "with the same query, prefix, and index revision. For a multi-part "
-            "question, make focused indexed searches for unresolved entities or "
-            "qualifiers and read evidence for every requested fact. Use grep afterward "
-            "for an exact identifier or phrase that ranked search did not resolve."
-        ),
+        description=tool_description("search"),
     )
     files_search_parser.add_argument("query")
     files_search_parser.add_argument("--prefix", default="")
-    files_search_parser.add_argument("--limit", type=int, default=20)
+    files_search_parser.add_argument(
+        "--limit", type=int, default=retrieval["search_limit"]
+    )
     files_search_parser.add_argument("--offset", type=int, default=0)
     files_search_parser.add_argument("--index-revision", type=int)
-    files_search_parser.add_argument("--excerpt-bytes", type=int, default=1200)
-    files_search_parser.add_argument("--excerpt-limit", type=int, default=8)
+    files_search_parser.add_argument(
+        "--excerpt-bytes", type=int, default=retrieval["excerpt_bytes"]
+    )
+    files_search_parser.add_argument(
+        "--excerpt-limit", type=int, default=retrieval["excerpt_limit"]
+    )
 
     files_stat_parser = files_subparsers.add_parser("stat", help="Show path metadata.")
     files_stat_parser.add_argument("path")
@@ -352,7 +343,9 @@ def _build_parser() -> argparse.ArgumentParser:
         "index", help="Inspect or rebuild the ctxfs search index."
     )
     server_index.add_argument(
-        "--root", type=Path, default=default_ctxfs_paths().root,
+        "--root",
+        type=Path,
+        default=default_ctxfs_paths().root,
         help="ctxfs server data root (defaults to the managed local server root).",
     )
     server_index_subparsers = server_index.add_subparsers(

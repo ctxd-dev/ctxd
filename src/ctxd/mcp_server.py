@@ -8,8 +8,10 @@ from collections.abc import Callable
 from typing import Any, TextIO
 
 from ctxd.ctxfs_client import CtxfsClient
+from ctxd.retrieval_contract import retrieval_defaults, tool_description
 
 PROTOCOL_VERSION = "2025-06-18"
+RETRIEVAL_DEFAULTS = retrieval_defaults()
 
 TOOLS = [
     (
@@ -57,22 +59,7 @@ TOOLS = [
     ),
     (
         "grep",
-        (
-            "Search ctxfs file contents using ripgrep regular-expression syntax. "
-            "Results are ordered by path and line. Retrieval method: (1) inspect "
-            "tracked roots with the tree tool using prefix=local-files and "
-            "depth=1, (2) select the relevant canonical local-files/<ROOT_ID> "
-            "path returned by the tree tool, (3) reuse that exact path as the "
-            "grep prefix, and "
-            "(4) broaden the prefix only when the scoped search does not find "
-            "enough context. "
-            "Transport continuations are handled automatically within one "
-            "timeout budget. On timeout, collected matches and next_cursor are "
-            "returned; resume with the same pattern and prefix plus that cursor. "
-            "Every returned match is a locator, not answer evidence: read at least "
-            "one exact returned path after grep before using its content. "
-            "If the same page times out again, narrow the prefix or pattern and retry."
-        ),
+        tool_description("grep"),
         {
             "pattern": {"type": "string"},
             "prefix": {"type": "string"},
@@ -84,23 +71,7 @@ TOOLS = [
     ),
     (
         "search",
-        (
-            "Search authorized ctxfs documents by natural-language lexical relevance. "
-            "The query planner selects corpus-rare terms, reranks a broad candidate "
-            "pool for term coverage, title matches, and phrase proximity, and returns "
-            "bounded evidence previews. Read hits whose recommended_action is read. "
-            "When next_offset is present and the first page lacks decisive evidence, "
-            "request the next page with the same query, prefix, and index_revision. "
-            "For multi-part questions, track each requested fact and make a focused "
-            "indexed query for unresolved entities or qualifiers after paging. "
-            "For lists, diversify reads across documents and relevant prefixes. "
-            "If candidate_pool_stopped_by=limit, make a more focused query for any "
-            "unresolved part instead of treating absence as proof. "
-            "Pass excerpt_bytes=0 and excerpt_limit=0 for metadata-only results. "
-            "Use index_revision on later pages so a "
-            "concurrent update cannot silently reorder pagination. Raw grep remains "
-            "available for exact regular-expression matching."
-        ),
+        tool_description("search"),
         {
             "query": {"type": "string", "minLength": 1, "maxLength": 4096},
             "prefix": {"type": "string"},
@@ -108,7 +79,7 @@ TOOLS = [
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 100,
-                "default": 20,
+                "default": RETRIEVAL_DEFAULTS["search_limit"],
             },
             "offset": {"type": "integer", "minimum": 0},
             "index_revision": {"type": "integer", "minimum": 0},
@@ -116,13 +87,13 @@ TOOLS = [
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 8192,
-                "default": 1200,
+                "default": RETRIEVAL_DEFAULTS["excerpt_bytes"],
             },
             "excerpt_limit": {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 50,
-                "default": 8,
+                "default": RETRIEVAL_DEFAULTS["excerpt_limit"],
             },
         },
         ["query"],

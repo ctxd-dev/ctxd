@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "version": "ctxd-retrieval-v10",
+  "skill": {
+    "name": "ctxd-retrieval",
+    "description": "Search, paginate, read, and verify evidence in ctxd when answering questions from tracked documents. Use for ctxd CLI or MCP retrieval; do not use for ordinary repository source-code search."
+  },
+  "defaults": {
+    "search_limit": 20,
+    "excerpt_bytes": 1200,
+    "excerpt_limit": 8,
+    "focused_follow_up_limit": 3,
+    "grep_timeout_seconds": 10
+  },
+  "core_rules": [
+    "Choose the narrowest authorized source prefix that can contain the answer. Inspect roots only when the available prefixes are unknown.",
+    "Split a multi-part question into its requested facts, including entities, qualifiers, dates, products, and sources. Start ranked search with the complete question.",
+    "When search returns next_offset, inspect at least the next page with the same query, prefix, and index_revision. Continue only when the inspected pages do not cover every requested fact.",
+    "When candidate_pool_stopped_by is limit, use a narrower query for unresolved qualifiers instead of treating absence from the bounded pool as proof.",
+    "After the initial pages and reads, make focused indexed searches for unresolved facts. Use at most the configured focused-follow-up limit. For lists or completeness questions, diversify across relevant documents and sources.",
+    "Treat search previews and grep lines as leads. Read an exact returned path before using it as evidence, and map every requested fact to a document that was read.",
+    "Use grep only after ranked search when an exact identifier, number, or phrase remains unresolved. Resume next_cursor with the same pattern and prefix, and read a returned path before using the match.",
+    "Preserve evidence qualifiers. Distinguish current or approved material from drafts, examples, proposals, and superseded material. State unresolved gaps instead of inferring them.",
+    "Return the supporting ctxd paths or document IDs used for the answer. Never broaden beyond the user's authorized or requested scope."
+  ],
+  "surfaces": {
+    "mcp": {
+      "summary": "Use the ctxd tools named search, read, read_lines, and grep with the fields described by their schemas.",
+      "examples": [
+        "search(query=<complete question>, prefix=<prefix>)",
+        "search(query=<same query>, prefix=<same prefix>, offset=<next_offset>, index_revision=<index_revision>)",
+        "read(path=<returned path>)",
+        "grep(pattern=<exact term or regex>, prefix=<prefix>, timeout_seconds=10)"
+      ]
+    },
+    "cli": {
+      "summary": "Use ctxd files commands. Commands return JSON except plain read output; preserve returned pagination values exactly.",
+      "examples": [
+        "ctxd files search \"<complete question>\" --prefix <prefix>",
+        "ctxd files search \"<same query>\" --prefix <same prefix> --offset <next_offset> --index-revision <index_revision>",
+        "ctxd files read <returned-path>",
+        "ctxd files grep \"<exact term or regex>\" --prefix <prefix> --timeout-seconds 10"
+      ]
+    }
+  },
+  "tool_descriptions": {
+    "search": "Search authorized ctxfs documents by lexical relevance and return ranked, bounded evidence previews. Start with the complete question and a relevant prefix. Read returned paths before using them as evidence. When next_offset is present, request the next page with the same query, prefix, and index_revision. Use focused follow-up queries for unresolved facts and grep only for exact terms that ranked search did not resolve.",
+    "grep": "Search authorized ctxfs file contents using ripgrep regular-expression syntax. Use grep after ranked search for an unresolved exact identifier, number, or phrase. Resume next_cursor with the same pattern and prefix. Every match is a locator, so read an exact returned path before using it as evidence."
+  }
+}

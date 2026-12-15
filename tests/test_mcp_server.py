@@ -10,6 +10,7 @@ from ctxd.mcp_server import (
     handle_message,
     tool_descriptions,
 )
+from ctxd.retrieval_contract import tool_description
 
 
 def test_local_mcp_lists_all_ctxfs_tools_without_connection_arguments() -> None:
@@ -35,23 +36,11 @@ def test_local_mcp_lists_all_ctxfs_tools_without_connection_arguments() -> None:
         "maximum": 60.0,
     }
     assert grep["inputSchema"]["properties"]["cursor"] == {"type": "string"}
-    description = " ".join(grep["description"].lower().split())
-    steps = (
-        "inspect tracked roots with the tree tool using prefix=local-files and depth=1",
-        "select the relevant canonical local-files/<root_id> path returned by the tree tool",
-        "reuse that exact path as the grep prefix",
-        "broaden the prefix only when",
-    )
-    positions = [description.index(step) for step in steps]
-    assert positions == sorted(positions)
-    assert "tree tool using depth=1" not in description
-    assert "such as slack" not in description
-    assert "local-files/slack" not in description
-    assert "ripgrep" in description
-    assert "handled automatically" in description
-    assert "within one timeout budget" in description
-    assert "collected matches and next_cursor are returned" in description
-    assert "narrow the prefix or pattern and retry" in description
+    assert grep["description"] == tool_description("grep")
+    description = grep["description"].lower()
+    assert "after ranked search" in description
+    assert "resume next_cursor" in description
+    assert "read an exact returned path" in description
 
 
 def test_local_mcp_initializes_and_calls_bounded_tree() -> None:
