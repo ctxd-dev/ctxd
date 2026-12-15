@@ -38,7 +38,11 @@ jobs:
 
       - name: Install ripgrep
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ripgrep
+        run: |
+          if ! command -v rg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ripgrep
+          fi
 
       - name: Validate SQLite FTS5 Capability
         run: uv run python -c "import sqlite3; c=sqlite3.connect(':memory:'); c.execute(\"CREATE VIRTUAL TABLE probe USING fts5(value, content='', contentless_delete=1, tokenize='porter unicode61')\"); c.execute(\"CREATE VIRTUAL TABLE vocab USING fts5vocab(probe, 'row')\")"
@@ -109,7 +113,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, windows-latest]
+        # ctxd's Python core uses Unix file locking and currently supports
+        # Linux and macOS (including Linux arm64), not Windows.
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15]
 
     defaults:
       run:
