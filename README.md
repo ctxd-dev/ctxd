@@ -1,5 +1,7 @@
 # ctxd
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-ctxd-dev-ctxd-33dd685b/badge.svg)](https://www.tensorblock.co/mcp/servers/github-ctxd-dev-ctxd-33dd685b)
+
 <p align="center">
   <img src="img/ctxd.png" alt="ctxd logo" width="160">
 </p>
